@@ -1,6 +1,9 @@
 <?php
 session_start();
 require_once 'db_connection.php';
+require_once 'includes_functions.php';
+enforcePublicMaintenanceMode($pdo);
+ensureStudentIdColumn($pdo);
 
 // Enable error display for debugging
 error_reporting(E_ALL);
@@ -11,7 +14,7 @@ $success = '';
 $student = null;
 $show_form = false;
 
-$stmt = $pdo->query("SELECT enrollee_id, first_name, last_name, program_level FROM enrollees WHERE is_archived = 0 OR is_archived IS NULL ORDER BY last_name ASC, first_name ASC");
+$stmt = $pdo->query("SELECT enrollee_id, student_id, first_name, last_name, program_level FROM enrollees WHERE is_archived = 0 OR is_archived IS NULL ORDER BY last_name ASC, first_name ASC");
 $students = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Handle student verification
@@ -123,6 +126,10 @@ if(isset($_POST['submit_refund'])) {
         .btn-submit:hover { background: #c0392b; }
         .btn-verify { background: #3498db; color: white; border: none; padding: 12px 25px; border-radius: 8px; cursor: pointer; width: 100%; font-size: 16px; font-weight: bold; }
         .btn-verify:hover { background: #2980b9; }
+        .action-row { display: flex; gap: 10px; margin-top: 15px; flex-wrap: wrap; }
+        .btn-home, .btn-back { flex: 1; min-width: 160px; text-align: center; padding: 11px 16px; border-radius: 8px; text-decoration: none; font-weight: 700; }
+        .btn-home { background: #2c3e50; color: white; }
+        .btn-back { background: #ecf0f1; color: #2c3e50; }
         
         .success { background: #d4edda; color: #155724; padding: 15px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid #28a745; text-align: center; }
         .error { background: #f8d7da; color: #721c24; padding: 15px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid #dc3545; text-align: center; }
@@ -162,7 +169,7 @@ if(isset($_POST['submit_refund'])) {
             <!-- Student Info Display -->
             <div class="student-info">
                 <strong>📋 Student Information</strong><br>
-                Student ID: <?php echo $student['enrollee_id']; ?><br>
+                Student ID: <?php echo htmlspecialchars(getStudentDisplayId($student)); ?><br>
                 Name: <?php echo htmlspecialchars($student['first_name'] . ' ' . $student['last_name']); ?><br>
                 Program: <?php echo $student['program_level']; ?>
             </div>
@@ -194,6 +201,10 @@ if(isset($_POST['submit_refund'])) {
                 
                 <button type="submit" name="submit_refund" class="btn-submit">Submit Refund Request</button>
             </form>
+            <div class="action-row">
+                <a href="request_refund.php" class="btn-back">Back to Student Search</a>
+                <a href="welcome.php" class="btn-home">Home</a>
+            </div>
             
             <div class="info-box">
                 <strong>⚠️ Important Notes:</strong><br>
@@ -278,6 +289,7 @@ function showSuggestions() {
         return fullName.includes(inputValue) ||
             reverseName.includes(inputValue) ||
             String(student.enrollee_id).includes(inputValue) ||
+            String(student.student_id || '').toLowerCase().includes(inputValue.toLowerCase()) ||
             String(student.program_level).toLowerCase().includes(inputValue);
     }).slice(0, 10);
 
@@ -286,7 +298,7 @@ function showSuggestions() {
         matches.forEach(function(match) {
             const div = document.createElement('div');
             div.innerHTML = `<strong>${escapeHtml(match.first_name)} ${escapeHtml(match.last_name)}</strong><br>
-                <small>ID: ${escapeHtml(match.enrollee_id)} | Program: ${escapeHtml(match.program_level)}</small>`;
+                <small>ID: ${escapeHtml(match.student_id || String(match.enrollee_id).padStart(6, '0'))} | Program: ${escapeHtml(match.program_level)}</small>`;
             div.addEventListener('click', function() {
                 selectStudent(match);
             });
@@ -299,7 +311,7 @@ function selectStudent(student) {
     studentInput.value = `${student.first_name} ${student.last_name}`;
     selectedStudentId.value = student.enrollee_id;
     selectedStudentInfo.innerHTML = `<strong>Selected Student:</strong><br>
-        ID: ${escapeHtml(student.enrollee_id)}<br>
+        ID: ${escapeHtml(student.student_id || String(student.enrollee_id).padStart(6, '0'))}<br>
         Name: ${escapeHtml(student.first_name)} ${escapeHtml(student.last_name)}<br>
         Program: ${escapeHtml(student.program_level)}`;
     selectedStudentInfo.style.display = 'block';

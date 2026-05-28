@@ -22,12 +22,20 @@ if(isset($_POST['request_reset'])) {
         $stmt = $pdo->prepare("UPDATE users SET reset_token = ?, reset_expires = ? WHERE user_id = ?");
         $stmt->execute([$token, $expires, $user['user_id']]);
         
-        $reset_link = "http://" . $_SERVER['HTTP_HOST'] . dirname($_SERVER['PHP_SELF']) . "/forgot_password.php?step=reset&token=" . $token;
-        
-        $success = "Password reset link generated! <br><br>";
-        $success .= "<strong>Demo Link (In production, this would be emailed):</strong><br>";
-        $success .= "<a href='$reset_link'>$reset_link</a><br><br>";
-        $success .= "This link will expire in 1 hour.";
+        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $reset_link = $scheme . "://" . $_SERVER['HTTP_HOST'] . dirname($_SERVER['PHP_SELF']) . "/forgot_password.php?step=reset&token=" . $token;
+        $email_message = "
+            <p>Hello " . htmlspecialchars($user['username']) . ",</p>
+            <p>A password reset was requested for your Daily Bread Learning Center staff account.</p>
+            <p><a href='" . htmlspecialchars($reset_link) . "'>Reset your password</a></p>
+            <p>This link will expire in 1 hour.</p>
+        ";
+
+        if(sendNotification($user['email'], "Password Reset Request", $email_message)) {
+            $success = "Password reset link sent to your registered email. This link will expire in 1 hour.";
+        } else {
+            $error = "The reset link was created, but the email could not be sent. Please check the server mail settings.";
+        }
     } else {
         $error = "No account found with that username and email combination.";
     }
@@ -71,16 +79,16 @@ $token = isset($_GET['token']) ? $_GET['token'] : '';
     <link rel="icon" type="image/png" href="images/logo.png">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: 'Segoe UI', sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; }
+        body { font-family: 'Segoe UI', sans-serif; background: #eef2f5; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; }
         
-        .container { max-width: 450px; width: 100%; background: white; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); overflow: hidden; }
-        .header { background: #2c3e50; color: white; padding: 25px; text-align: center; position: relative; }
+        .container { max-width: 460px; width: 100%; background: white; border-radius: 10px; box-shadow: 0 12px 30px rgba(44,62,80,0.14); overflow: hidden; }
+        .header { background: #2c3e50; color: white; padding: 28px 24px; text-align: center; position: relative; }
         .header img { height: 50px; margin-bottom: 10px; }
         .header h2 { font-size: 22px; }
         
     
         
-        .content { padding: 30px; }
+        .content { padding: 28px; }
         .form-group { margin-bottom: 20px; }
         .form-group label { display: block; margin-bottom: 8px; font-weight: 600; color: #555; }
         
@@ -141,8 +149,8 @@ $token = isset($_GET['token']) ? $_GET['token'] : '';
         .btn { width: 100%; padding: 12px; background: #27ae60; color: white; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; font-weight: bold; transition: background 0.3s; }
         .btn:hover { background: #219a52; }
         
-        .success { background: #d4edda; color: #155724; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
-        .error { background: #f8d7da; color: #721c24; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+        .success { background: #d4edda; color: #155724; padding: 14px; border-radius: 8px; margin-bottom: 20px; line-height: 1.45; }
+        .error { background: #f8d7da; color: #721c24; padding: 14px; border-radius: 8px; margin-bottom: 20px; line-height: 1.45; }
         
         .back-link { text-align: center; margin-top: 20px; }
         .back-link a { color: #27ae60; text-decoration: none; }
@@ -157,6 +165,7 @@ $token = isset($_GET['token']) ? $_GET['token'] : '';
             margin-top: 20px;
             padding-top: 15px;
             border-top: 1px solid #eee;
+            flex-wrap: wrap;
         }
         .footer-links a {
             color: #3498db;

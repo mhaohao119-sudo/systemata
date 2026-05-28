@@ -6,6 +6,8 @@ if(!isset($_SESSION['role']) || $_SESSION['role'] != 'registrar') {
 }
 require_once 'db_connection.php';
 require_once 'includes_functions.php';
+enforceMaintenanceMode($pdo);
+ensureStudentIdColumn($pdo);
 
 $success = '';
 $error = '';
@@ -225,7 +227,7 @@ $is_kinder2 = ($student['program_level'] == 'KINDERGARTEN 2');
         
         <?php if($student && !$success): ?>
             <div class="student-info">
-                <p><strong>Student ID:</strong> <?php echo $student['enrollee_id']; ?></p>
+                <p><strong>Student ID:</strong> <?php echo htmlspecialchars(getStudentDisplayId($student)); ?></p>
                 <p><strong>Student Name:</strong> <?php echo htmlspecialchars($student['first_name'] . ' ' . $student['last_name']); ?></p>
                 <p><strong>Program:</strong> <?php echo $student['program_level']; ?>
                     <?php if($is_kinder2): ?>

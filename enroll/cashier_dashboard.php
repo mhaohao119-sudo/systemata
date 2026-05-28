@@ -6,6 +6,7 @@ if(!isset($_SESSION['role']) || $_SESSION['role'] != 'cashier') {
 }
 require_once 'db_connection.php';
 require_once 'includes_functions.php';
+enforceMaintenanceMode($pdo);
 
 // Get tuition fees from tuition_settings table
 $nursery_fee = getTuitionFeeFromSettings($pdo, 'NURSERY');
@@ -254,7 +255,7 @@ $success = isset($_GET['success']) ? $_GET['success'] : '';
         <img src="images/logo.png" alt="Logo">
         <h2>Cashier Dashboard - <?php echo $_SESSION['full_name']; ?></h2>
     </div>
-    <a href="logout.php" class="logout-btn">Logout</a>
+    <a href="welcome.php#portals" class="logout-btn">Logout</a>
 </div>
 
 <div class="container">
@@ -264,6 +265,8 @@ $success = isset($_GET['success']) ? $_GET['success'] : '';
     
     <div class="dashboard-nav">
         <a href="process_refund.php" class="refund-link">💰 Process Refunds</a>
+        <a href="reports.php" style="background:#8e44ad;">Reports</a>
+        <a href="transaction_log.php" style="background:#1abc9c;">Payment Audit Trail</a>
     </div>
     
     <div class="info-note">

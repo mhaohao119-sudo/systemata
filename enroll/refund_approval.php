@@ -5,6 +5,8 @@ if(!isset($_SESSION['role']) || $_SESSION['role'] != 'registrar') {
     exit();
 }
 require_once 'db_connection.php';
+require_once 'includes_functions.php';
+enforceMaintenanceMode($pdo);
 
 $success = '';
 $error = '';

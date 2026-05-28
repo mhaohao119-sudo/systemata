@@ -1,6 +1,7 @@
 <?php
 require_once 'db_connection.php';
 require_once 'includes_functions.php';
+enforcePublicMaintenanceMode($pdo);
 
 // Get school info from system settings
 $school_name = getSetting($pdo, 'school_name') ?: 'Daily Bread Learning Center Inc.';
@@ -75,8 +76,6 @@ $kinder2_totals = calculateTotals($kinder2_breakdown);
         .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
         .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 15px; }
         .page-header h2 { color: #2c3e50; }
-        .back-btn { background: #3498db; color: white; padding: 8px 15px; text-decoration: none; border-radius: 5px; }
-        .back-btn:hover { background: #2980b9; }
         .category-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
         .category-btn { background: white; color: #2c3e50; border: 1px solid #d6dde5; padding: 10px 14px; border-radius: 5px; text-decoration: none; font-weight: 600; font-family: inherit; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.08); transition: all 0.2s; }
         .category-btn:hover, .category-btn.active { background: #27ae60; color: white; border-color: #27ae60; transform: translateY(-1px); }
@@ -167,7 +166,6 @@ $kinder2_totals = calculateTotals($kinder2_breakdown);
     <div class="container">
         <div class="page-header">
             <h2>TUITION FEE & MISCELLANEOUS</h2>
-            <a href="welcome.php" class="back-btn">← Back to Home</a>
         </div>
         <p style="margin-bottom: 20px; color: #666;">Academic Year <?php echo htmlspecialchars($school_year); ?></p>
 

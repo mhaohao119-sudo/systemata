@@ -1,5 +1,7 @@
 <?php
 require_once 'db_connection.php';
+require_once 'includes_functions.php';
+enforcePublicMaintenanceMode($pdo);
 
 // Only show students who are Enrolled and Qualified
 $stmt = $pdo->query("
@@ -141,7 +143,7 @@ foreach ($enrollees as $enrollee) {
                             <tbody>
                                 <?php foreach($enrollees_by_level[$level_key] as $e): ?>
                                 <tr>
-                                    <td><?php echo $e['enrollee_id']; ?></td>
+                                    <td><?php echo htmlspecialchars(getStudentDisplayId($e)); ?></td>
                                     <td><?php echo htmlspecialchars($e['last_name']); ?></td>
                                     <td><?php echo htmlspecialchars($e['first_name']); ?></td>
                                     <td><?php echo htmlspecialchars($e['program_level']); ?></td>

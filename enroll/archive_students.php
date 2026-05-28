@@ -5,6 +5,9 @@ if(!isset($_SESSION['role']) || $_SESSION['role'] != 'registrar') {
     exit();
 }
 require_once 'db_connection.php';
+require_once 'includes_functions.php';
+enforceMaintenanceMode($pdo);
+ensureStudentIdColumn($pdo);
 
 $success = '';
 $error = '';
@@ -38,9 +41,17 @@ if(isset($_POST['restore_student'])) {
 // Permanently delete archived student
 if(isset($_POST['delete_permanent'])) {
     $enrollee_id = $_POST['enrollee_id'];
+    $old = $pdo->prepare("SELECT * FROM enrollees WHERE enrollee_id = ?");
+    $old->execute([$enrollee_id]);
+    $student_before_delete = $old->fetch(PDO::FETCH_ASSOC);
     
     $stmt = $pdo->prepare("DELETE FROM enrollees WHERE enrollee_id = ?");
     if($stmt->execute([$enrollee_id])) {
+        if($student_before_delete) {
+            $details = "Permanent delete: " . getStudentDisplayId($student_before_delete) . " - " . $student_before_delete['first_name'] . " " . $student_before_delete['last_name'];
+            $log = $pdo->prepare("INSERT INTO audit_log (user_id, action, table_name, record_id, old_data, new_data) VALUES (?, 'PERMANENT DELETE', 'enrollees', ?, ?, 'Deleted')");
+            $log->execute([$_SESSION['user_id'], $enrollee_id, $details]);
+        }
         $success = "Student has been permanently deleted!";
     } else {
         $error = "Failed to delete student.";
@@ -150,7 +161,7 @@ $archived_students = $stmt->fetchAll(PDO::FETCH_ASSOC);
                     <tbody>
                         <?php foreach($active_students as $s): ?>
                         <tr>
-                            <td><?php echo $s['enrollee_id']; ?></td>
+                            <td><?php echo htmlspecialchars(getStudentDisplayId($s)); ?></td>
                             <td><?php echo htmlspecialchars($s['first_name'] . ' ' . $s['last_name']); ?></td>
                             <td><?php echo $s['program_level']; ?></td>
                             <td><span class="badge badge-active"><?php echo $s['enrollment_status']; ?></span></td>
@@ -196,7 +207,7 @@ $archived_students = $stmt->fetchAll(PDO::FETCH_ASSOC);
                     <tbody>
                         <?php foreach($archived_students as $s): ?>
                         <tr data-status="<?php echo $s['enrollment_status']; ?>">
-                            <td><?php echo $s['enrollee_id']; ?></td>
+                            <td><?php echo htmlspecialchars(getStudentDisplayId($s)); ?></td>
                             <td><?php echo htmlspecialchars($s['first_name'] . ' ' . $s['last_name']); ?></td>
                             <td><?php echo $s['program_level']; ?></td>
                             <td>
@@ -219,7 +230,7 @@ $archived_students = $stmt->fetchAll(PDO::FETCH_ASSOC);
                                 </form>
                                 <form method="POST" style="display: inline-block;">
                                     <input type="hidden" name="enrollee_id" value="<?php echo $s['enrollee_id']; ?>">
-                                    <button type="submit" name="delete_permanent" class="btn-delete" onclick="return confirm('Permanently delete this student? This cannot be undone!');">Delete</button>
+                                    <button type="submit" name="delete_permanent" class="btn-delete" onclick="return confirm('Permanently delete this student? This cannot be undone!');">Permanent Delete</button>
                                 </form>
                             </td>
                         </tr>

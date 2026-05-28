@@ -1,6 +1,8 @@
 <?php
 session_start();
 require_once 'db_connection.php';
+require_once 'includes_functions.php';
+enforceMaintenanceMode($pdo);
 
 if(!isset($_SESSION['role']) || ($_SESSION['role'] != 'cashier' && $_SESSION['role'] != 'admin' && $_SESSION['role'] != 'registrar')) {
     header("Location: login.php");

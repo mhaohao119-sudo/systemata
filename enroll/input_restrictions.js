@@ -45,6 +45,12 @@
             field.setAttribute('title', 'Numbers, spaces, and dashes only');
         }
 
+        if (rule === 'contact') {
+            field.setAttribute('inputmode', 'tel');
+            field.setAttribute('pattern', '[0-9+() -]*');
+            field.setAttribute('title', 'Mobile or landline number');
+        }
+
         if (rule === 'decimal') {
             field.setAttribute('inputmode', 'decimal');
             if (field.type !== 'number') {
@@ -66,7 +72,8 @@
         if (/\b(address|pickup)\b/.test(text)) return '';
         if (type === 'number') return 'decimal';
         if (/\b(amount|cash|fee|tuition|semi annual|semi_annual|quarterly|monthly|payment)\b/.test(text)) return 'decimal';
-        if (/\b(phone|mobile|telephone|contact number|contact phone|student id|student_id|enrollee id|enrollee_id|id number)\b/.test(text)) return 'digits';
+        if (/\b(phone|mobile|telephone|contact number|contact phone)\b/.test(text)) return 'contact';
+        if (/\b(student id|student_id|enrollee id|enrollee_id|id number)\b/.test(text)) return 'digits';
         if (!/\b(account name|gcash_name|bank_account_name)\b/.test(text) && /\b(gcash number|account number|bank account number|reference number)\b/.test(text)) return 'account';
         if (/\b(name|relationship|signature)\b/.test(text) && !/\b(user|username|email|search|reason|notes|address|pickup|employer|medical|allergies|problem|info)\b/.test(text)) return 'letters';
 
@@ -77,6 +84,7 @@
         if (rule === 'letters') return value.replace(/[^A-Za-z\u00D1\u00F1 .'-]/g, '');
         if (rule === 'digits') return value.replace(/\D/g, '');
         if (rule === 'account') return value.replace(/[^0-9 -]/g, '');
+        if (rule === 'contact') return value.replace(/[^0-9+() -]/g, '');
         if (rule === 'decimal') {
             var cleaned = value.replace(/[^0-9.]/g, '');
             var firstDot = cleaned.indexOf('.');

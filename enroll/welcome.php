@@ -1,6 +1,9 @@
 <?php
+session_start();
 require_once 'db_connection.php';
 require_once 'includes_functions.php';
+ensureCoreSchema($pdo);
+enforcePublicMaintenanceMode($pdo);
 
 // Get school info from system settings
 $school_name = getSetting($pdo, 'school_name') ?: 'Daily Bread Learning Center Inc.';

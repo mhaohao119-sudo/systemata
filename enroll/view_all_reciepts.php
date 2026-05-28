@@ -5,6 +5,8 @@ if(!isset($_SESSION['role']) || ($_SESSION['role'] != 'cashier' && $_SESSION['ro
     exit();
 }
 require_once 'db_connection.php';
+require_once 'includes_functions.php';
+enforceMaintenanceMode($pdo);
 
 $stmt = $pdo->query("
     SELECT pt.*, e.first_name, e.last_name, e.program_level 

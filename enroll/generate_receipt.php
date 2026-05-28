@@ -6,6 +6,8 @@ if((!isset($_SESSION['role']) || $_SESSION['role'] != 'cashier') && !$is_online_
     exit();
 }
 require_once 'db_connection.php';
+require_once 'includes_functions.php';
+enforceMaintenanceMode($pdo);
 
 $student_id = isset($_GET['student_id']) ? $_GET['student_id'] : 0;
 
@@ -148,7 +150,7 @@ $current_date = date('F d, Y');
             </div>
             <div class="receipt-row">
                 <span class="receipt-label">Student ID:</span>
-                <span><?php echo $student['enrollee_id']; ?></span>
+                <span><?php echo htmlspecialchars(getStudentDisplayId($student)); ?></span>
             </div>
             <div class="receipt-row">
                 <span class="receipt-label">Student Name:</span>

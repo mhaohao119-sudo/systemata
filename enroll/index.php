@@ -3,6 +3,8 @@ error_reporting(E_ALL);
 ini_set('display_errors', 1);
 require_once 'db_connection.php';
 require_once 'includes_functions.php';
+ensureCoreSchema($pdo);
+enforcePublicMaintenanceMode($pdo);
 
 // Get tuition fees DIRECTLY from tuition_settings table
 $nursery_fee = getTuitionFeeFromSettings($pdo, 'NURSERY');
@@ -125,6 +127,19 @@ if(isset($_POST['enroll_student'])) {
         $date_signed = $_POST['date_signed'];
         
         $siblings = isset($_POST['siblings']) ? $_POST['siblings'] : '';
+        $contact_errors = [];
+        if(!isValidPhoneNumber($mother_phone)) {
+            $contact_errors[] = "Mother contact number must be a valid mobile or landline number.";
+        }
+        if(!isValidPhoneNumber($father_phone)) {
+            $contact_errors[] = "Father contact number must be a valid mobile or landline number.";
+        }
+        if(!isValidPhoneNumber($emergency_phone, true)) {
+            $contact_errors[] = "Emergency contact number is required and must be a valid mobile or landline number.";
+        }
+        if(!isValidPhoneNumber($doctor_phone)) {
+            $contact_errors[] = "Doctor contact number must be a valid mobile or landline number.";
+        }
         
         // Validate file uploads
         $upload_errors = [];
@@ -161,8 +176,8 @@ if(isset($_POST['enroll_student'])) {
             }
         }
         
-        if (!empty($upload_errors)) {
-            $error = implode("<br>", $upload_errors);
+        if (!empty($contact_errors) || !empty($upload_errors)) {
+            $error = implode("<br>", array_merge($contact_errors, $upload_errors));
         } else {
             try {
                 $pdo->beginTransaction();
@@ -181,6 +196,7 @@ if(isset($_POST['enroll_student'])) {
                 ]);
                 
                 $enrollee_id = $pdo->lastInsertId();
+                $student_id = assignStudentId($pdo, $enrollee_id);
                 
                 // Insert mother info
                 $stmt = $pdo->prepare("INSERT INTO mother_info (enrollee_id, full_name, contact_number, occupation) VALUES (?, ?, ?, ?)");
@@ -250,7 +266,7 @@ if(isset($_POST['enroll_student'])) {
                 
                 $pdo->commit();
                 
-                $success = "Application Submitted Successfully! Your application is pending review. Application ID: " . $enrollee_id;
+                $success = "Application Submitted Successfully! Your application is pending review. Student ID: " . $student_id;
                 
                 $_POST = array();
                 
@@ -431,12 +447,14 @@ if(isset($_POST['enroll_student'])) {
                 }
             }
             
-            var phonePattern = /^(09|\+639)\d{9}$/;
-            var phoneInputs = ['mother_phone', 'father_phone', 'emergency_phone'];
+            var mobilePattern = /^(09\d{9}|\+639\d{9})$/;
+            var landlinePattern = /^(\+63[2-8]\d{7,8}|0[2-8]\d{7,8})$/;
+            var phoneInputs = ['mother_phone', 'father_phone', 'emergency_phone', 'doctor_phone'];
             for (var i = 0; i < phoneInputs.length; i++) {
                 var phone = document.querySelector('[name="' + phoneInputs[i] + '"]');
-                if (phone && phone.value && !phonePattern.test(phone.value)) {
-                    alert('Please enter a valid Philippine mobile number (e.g., 09123456789)');
+                var normalizedPhone = phone && phone.value ? phone.value.replace(/[\s\-\(\)]/g, '') : '';
+                if (phone && normalizedPhone && !mobilePattern.test(normalizedPhone) && !landlinePattern.test(normalizedPhone)) {
+                    alert('Please enter a valid mobile or landline number.');
                     phone.focus();
                     return false;
                 }
@@ -547,12 +565,12 @@ if(isset($_POST['enroll_student'])) {
                 <h2>Parents Information</h2>
                 <div class="form-row">
                     <div class="form-group"><label>Mother's Maiden Full Name</label><input type="text" name="mother_name"></div>
-                    <div class="form-group"><label>Mother's Contact Number</label><input type="text" name="mother_phone" placeholder="09XXXXXXXXX"></div>
+                    <div class="form-group"><label>Mother's Contact Number</label><input type="text" name="mother_phone" placeholder="Mobile or landline (optional)"></div>
                     <div class="form-group"><label>Mother's Employer</label><input type="text" name="mother_employer"></div>
                 </div>
                 <div class="form-row">
                     <div class="form-group"><label>Father's Full Name</label><input type="text" name="father_name"></div>
-                    <div class="form-group"><label>Father's Contact Number</label><input type="text" name="father_phone" placeholder="09XXXXXXXXX"></div>
+                    <div class="form-group"><label>Father's Contact Number</label><input type="text" name="father_phone" placeholder="Mobile or landline (optional)"></div>
                     <div class="form-group"><label>Father's Employer</label><input type="text" name="father_employer"></div>
                 </div>
             </div>
@@ -561,7 +579,7 @@ if(isset($_POST['enroll_student'])) {
                 <h2>Emergency Contact</h2>
                 <div class="form-row">
                     <div class="form-group"><label>Emergency Contact Name *</label><input type="text" name="emergency_name" required></div>
-                    <div class="form-group"><label>Emergency Contact Phone *</label><input type="text" name="emergency_phone" required placeholder="09XXXXXXXXX"></div>
+                    <div class="form-group"><label>Emergency Contact Phone *</label><input type="text" name="emergency_phone" required placeholder="Mobile or landline"></div>
                     <div class="form-group"><label>Relationship</label><input type="text" name="emergency_relationship" placeholder="e.g., Aunt, Grandmother"></div>
                 </div>
                 <div class="form-group"><label>Authorized Pickup (Name, Address, Phone)</label><input type="text" name="authorized_pickup"></div>

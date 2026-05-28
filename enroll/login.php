@@ -1,22 +1,39 @@
 <?php
 session_start();
 require_once 'db_connection.php';
+require_once 'includes_functions.php';
+ensureCoreSchema($pdo);
 
 $error = '';
 $selected_role = isset($_GET['role']) ? $_GET['role'] : '';
+$maintenance_mode = getSetting($pdo, 'maintenance_mode');
+
+if ($maintenance_mode === '1' && !isMaintenanceAllowedRole($selected_role) && !isset($_POST['login'])) {
+    error_log("Maintenance mode blocked login page: role=" . ($selected_role ?: 'none'));
+    renderMaintenancePage();
+}
 
 if(isset($_POST['login'])) {
     $username = trim($_POST['username']);
     $password = trim($_POST['password']);
     $role = $_POST['role'];
+
+    if ($maintenance_mode === '1' && !isMaintenanceAllowedRole($role)) {
+        error_log("Maintenance mode blocked login attempt before auth: role=" . ($role ?: 'none') . " username=" . $username);
+        renderMaintenancePage();
+    }
     
     $hashed_password = hash('sha256', $password);
     
-    $stmt = $pdo->prepare("SELECT * FROM users WHERE username = ? AND role = ? AND is_active = 1");
+    $stmt = $pdo->prepare("SELECT * FROM users WHERE username = ? AND role = ? AND is_active = 1 AND (is_archived = 0 OR is_archived IS NULL) AND (status IS NULL OR status = 'Active')");
     $stmt->execute([$username, $role]);
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
     
     if($user && $hashed_password == $user['password_hash']) {
+        if (getSetting($pdo, 'maintenance_mode') === '1' && !isMaintenanceAllowedRole($user['role'])) {
+            error_log("Maintenance mode blocked login: role=" . $user['role'] . " username=" . $user['username']);
+            renderMaintenancePage();
+        } else {
         $_SESSION['user_id'] = $user['user_id'];
         $_SESSION['username'] = $user['username'];
         $_SESSION['full_name'] = $user['full_name'];
@@ -24,6 +41,7 @@ if(isset($_POST['login'])) {
         
         $update = $pdo->prepare("UPDATE users SET last_login = NOW() WHERE user_id = ?");
         $update->execute([$user['user_id']]);
+        logActivity($pdo, $user['user_id'], 'LOGIN', 'User logged in as ' . $role);
         
         switch($role) {
             case 'admin':
@@ -39,6 +57,7 @@ if(isset($_POST['login'])) {
                 header("Location: welcome.php");
         }
         exit();
+        }
     } else {
         $error = "Invalid username or password!";
     }
@@ -198,12 +217,7 @@ if(isset($_POST['login'])) {
         <a href="welcome.php"> Back to Home</a>
     </div>
     
-    <div class="info">
-        <strong>Demo Credentials:</strong><br>
-        👑 Admin: admin / Admin123<br>
-        📋 Registrar: registrar / Registrar123<br>
-        💰 Cashier: cashier / Cashier123
-    </div>
+    
 </div>
 
 <script>

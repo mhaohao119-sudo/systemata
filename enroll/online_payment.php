@@ -2,6 +2,7 @@
 session_start();
 require_once 'db_connection.php';
 require_once 'includes_functions.php';
+enforcePublicMaintenanceMode($pdo);
 
 $error = '';
 $success = '';
@@ -53,7 +54,7 @@ function validatePaymentProofStrict($file) {
     $allowedMime = ['image/jpeg', 'image/png', 'application/pdf'];
     
     if ($file['error'] == UPLOAD_ERR_NO_FILE) {
-        return ['valid' => false, 'error' => ' Please upload a payment proof/screenshot.'];
+        return ['valid' => false, 'error' => '❌ Please upload a payment proof/screenshot.'];
     }
     
     if ($file['error'] != UPLOAD_ERR_OK) {
@@ -65,7 +66,7 @@ function validatePaymentProofStrict($file) {
             UPLOAD_ERR_CANT_WRITE => 'Failed to write file to disk.',
             UPLOAD_ERR_EXTENSION => 'A PHP extension stopped the file upload.'
         ];
-        return ['valid' => false, 'error' => ' Upload failed: ' . ($upload_errors[$file['error']] ?? 'Unknown error.')];
+        return ['valid' => false, 'error' => '❌ Upload failed: ' . ($upload_errors[$file['error']] ?? 'Unknown error.')];
     }
     
     $fileName = $file['name'];
@@ -75,19 +76,18 @@ function validatePaymentProofStrict($file) {
     $fileSizeMB = round($fileSize / 1024 / 1024, 2);
     
     if (!in_array($fileExt, $allowedExt)) {
-        return ['valid' => false, 'error' => " Invalid file type: .$fileExt\n\nOnly JPG, PNG, and PDF files are allowed."];
-    
+        return ['valid' => false, 'error' => "❌ Invalid file type: .$fileExt\n\nOnly JPG, PNG, and PDF files are allowed."];
+    }
     
     if (!in_array($fileMime, $allowedMime)) {
-        return ['valid' => false, 'error' => " Invalid file format.\n\nOnly JPG, PNG, and PDF files are allowed."];
+        return ['valid' => false, 'error' => "❌ Invalid file format.\n\nOnly JPG, PNG, and PDF files are allowed."];
     }
     
     if ($fileSize > $maxSize) {
-        return ['valid' => false, 'error' => "File too large: {$fileSizeMB}MB\n\nMaximum file size is 5MB. Please compress your file and try again."];
+        return ['valid' => false, 'error' => "❌ File too large: {$fileSizeMB}MB\n\nMaximum file size is 5MB. Please compress your file and try again."];
     }
     
     return ['valid' => true, 'error' => null, 'extension' => $fileExt, 'size' => $fileSizeMB];
-}
 }
 
 function generateReceiptNumber($pdo) {
@@ -118,7 +118,7 @@ if(isset($_POST['submit_payment'])) {
     
     // Validate that a student was selected
     if(!$student_id || $student_id == 0) {
-        $error = " Please select a valid student from the suggestions.";
+        $error = "❌ Please select a valid student from the suggestions.";
     } else {
         $stmt = $pdo->prepare("SELECT * FROM enrollees WHERE enrollee_id = ? LIMIT 1");
         $stmt->execute([$student_id]);
@@ -148,10 +148,10 @@ if(isset($_POST['submit_payment'])) {
                     $success = "✅ Payment reference generated! Please complete the payment using the instructions below. Please Screenshot this page for personal";
                     $payment_completed = true;
                 } else {
-                    $error = " Failed to process payment. Please try again.";
+                    $error = "❌ Failed to process payment. Please try again.";
                 }
             } else {
-                $error = " Failed to upload payment proof. Please check folder permissions.";
+                $error = "❌ Failed to upload payment proof. Please check folder permissions.";
             }
         }
         }
@@ -173,7 +173,7 @@ $bank_account_name = getSetting($pdo, 'bank_account_name') ?: 'Daily Bread Learn
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Online Payment - Daily Bread Learning Center</title>
-    <link rel="icon" type="image/png" href="images/logo.png">
+    <link rel="icon" type="image/png" href="images/logo.png">;
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: 'Segoe UI', sans-serif; background: #f4f4f4; padding: 20px; }
@@ -269,23 +269,6 @@ $bank_account_name = getSetting($pdo, 'bank_account_name') ?: 'Daily Bread Learn
             border-left: 4px solid #27ae60;
         }
         
-        /* Warning message styles */
-        .number-warning {
-            color: #dc3545;
-            font-size: 12px;
-            margin-top: 5px;
-            padding: 5px 10px;
-            background: #f8d7da;
-            border-radius: 4px;
-            animation: fadeOut 2s forwards;
-        }
-        
-        @keyframes fadeOut {
-            0% { opacity: 1; }
-            70% { opacity: 1; }
-            100% { opacity: 0; display: none; }
-        }
-        
         @media (max-width: 768px) {
             .payment-container { flex-direction: column; }
             .method-tab { justify-content: center; }
@@ -339,17 +322,12 @@ $bank_account_name = getSetting($pdo, 'bank_account_name') ?: 'Daily Bread Learn
                 <input type="hidden" name="payment_method" value="<?php echo htmlspecialchars($payment_method); ?>">
                 
                 <div class="form-group">
-                    <label>Search Student Name </label>
+                    <label>Search Student Name *</label>
                     <div class="autocomplete-container">
-                        <input type="text" 
-                               id="student_name_input" 
-                               class="autocomplete-input" 
-                               placeholder="Type student name (e.g., Juan, Maria, Dela Cruz)" 
-                               autocomplete="off" 
-                               value="<?php echo $has_selected_student ? htmlspecialchars($student['first_name'] . ' ' . $student['last_name']) : ''; ?>"
-                               oninput="this.value = this.value.replace(/[0-9]/g, ''); removeNumbersAndShowWarning();">
+                        <input type="text" id="student_name_input" class="autocomplete-input" placeholder="Type student name (e.g., Juan, Maria, Dela Cruz)" autocomplete="off" value="<?php echo $has_selected_student ? htmlspecialchars($student['first_name'] . ' ' . $student['last_name']) : ''; ?>">
                         <div id="autocomplete-list" class="autocomplete-list"></div>
                     </div>
+                    <small style="color: #666; font-size: 12px;">Start typing student's first or last name</small>
                 </div>
                 
                 <div id="selectedStudentInfo" class="selected-student-info" <?php echo $has_selected_student ? 'style="display:block;"' : ''; ?>>
@@ -375,7 +353,6 @@ $bank_account_name = getSetting($pdo, 'bank_account_name') ?: 'Daily Bread Learn
                     </div>
                     <input type="file" name="payment_proof" accept=".png,.pdf,.jpg,.jpeg" required onchange="validateFileSize(this)">
                     <div id="fileInfo" class="file-info"></div>
-                    
                 </div>
                 
                 <div class="form-group">
@@ -441,7 +418,7 @@ $bank_account_name = getSetting($pdo, 'bank_account_name') ?: 'Daily Bread Learn
             <?php endif; ?>
             
             <div class="instruction-box" style="background: #fff3cd; margin-top: 15px;">
-                <h4> Important Notes</h4>
+                <h4>⚠️ Important Notes</h4>
                 <p>• Only JPG, PNG, and PDF files are accepted for payment proof (Max 5MB)</p>
                 <p>• Payment will be verified by our cashier within 24 hours</p>
                 <p>• Please keep your reference number for verification</p>
@@ -467,39 +444,6 @@ const autocompleteList = document.getElementById('autocomplete-list');
 const selectedStudentId = document.getElementById('selected_student_id');
 const selectedStudentInfo = document.getElementById('selectedStudentInfo');
 
-// Function to show warning message when numbers are entered
-function showNumberWarning(message) {
-    // Remove existing warning if any
-    let existingWarning = document.getElementById('numberWarning');
-    if (existingWarning) {
-        existingWarning.remove();
-    }
-    
-    // Create new warning
-    let warning = document.createElement('div');
-    warning.id = 'numberWarning';
-    warning.className = 'number-warning';
-    warning.innerHTML = '⚠️ ' + message;
-    
-    // Insert after the input field
-    const container = document.querySelector('.autocomplete-container');
-    if (container) {
-        container.parentNode.insertBefore(warning, container.nextSibling);
-    }
-    
-    // Remove after 2 seconds
-    setTimeout(() => {
-        if (warning) warning.remove();
-    }, 2000);
-}
-
-// Function to remove numbers and show warning
-function removeNumbersAndShowWarning() {
-    if (studentInput && /\d/.test(studentInput.value)) {
-        showNumberWarning('Numbers are not allowed in student name. Numbers have been automatically removed.');
-    }
-}
-
 function showSuggestions() {
     const inputValue = studentInput.value.toLowerCase().trim();
     autocompleteList.innerHTML = '';
@@ -519,19 +463,12 @@ function showSuggestions() {
         autocompleteList.style.display = 'block';
         matches.forEach(match => {
             const div = document.createElement('div');
-            div.innerHTML = `<strong>${escapeHtml(match.first_name)} ${escapeHtml(match.last_name)}</strong><br>
-                            <small>ID: ${match.enrollee_id} | Program: ${escapeHtml(match.program_level)}</small>`;
+            div.innerHTML = `<strong>${match.first_name} ${match.last_name}</strong><br>
+                            <small>ID: ${match.enrollee_id} | Program: ${match.program_level}</small>`;
             div.onclick = () => selectStudent(match);
             autocompleteList.appendChild(div);
         });
     }
-}
-
-function escapeHtml(text) {
-    if (!text) return '';
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
 }
 
 function selectStudent(student) {
@@ -540,39 +477,14 @@ function selectStudent(student) {
     selectedStudentInfo.innerHTML = `
         <strong>✓ Selected Student:</strong><br>
         ID: ${student.enrollee_id}<br>
-        Name: ${escapeHtml(student.first_name)} ${escapeHtml(student.last_name)}<br>
-        Program: ${escapeHtml(student.program_level)}
+        Name: ${student.first_name} ${student.last_name}<br>
+        Program: ${student.program_level}
     `;
     selectedStudentInfo.style.display = 'block';
     autocompleteList.style.display = 'none';
 }
 
-// Event listeners for number restriction
-studentInput.addEventListener('input', function(e) {
-    // Remove any numbers that might have been typed or pasted
-    let originalValue = this.value;
-    let cleanedValue = originalValue.replace(/[0-9]/g, '');
-    if (originalValue !== cleanedValue) {
-        this.value = cleanedValue;
-        showNumberWarning('Numbers are not allowed in student name. Numbers have been removed.');
-        // Trigger autocomplete with cleaned value
-        showSuggestions();
-    }
-});
-
-
-
-// Prevent pasting text that contains numbers
-studentInput.addEventListener('paste', function(e) {
-    let pastedText = (e.clipboardData || window.clipboardData).getData('text');
-    if (/\d/.test(pastedText)) {
-        e.preventDefault();
-        showNumberWarning('Cannot paste text containing numbers. Please use letters only.');
-        return false;
-    }
-});
-
-// Original autocomplete event listeners
+// Event listeners
 studentInput.addEventListener('input', showSuggestions);
 studentInput.addEventListener('focus', function() {
     if (studentInput.value.length > 0) {
@@ -592,10 +504,6 @@ function validateFileSize(input) {
     const maxSizeBytes = maxSizeMB * 1024 * 1024;
     const file = input.files[0];
     const fileInfo = document.getElementById('fileInfo');
-    const showPaymentFileMessage = function(message, color = '#721c24') {
-        fileInfo.innerHTML = message;
-        fileInfo.style.color = color;
-    };
     
     if (file) {
         const fileSizeMB = file.size / 1024 / 1024;
@@ -603,14 +511,16 @@ function validateFileSize(input) {
         const allowedExt = ['jpg', 'jpeg', 'png', 'pdf'];
         
         if (!allowedExt.includes(fileExt)) {
+            alert(' Invalid file type: .' + fileExt + '\n\nOnly JPG, PNG, and PDF files are allowed.');
             input.value = '';
-            showPaymentFileMessage('Invalid file type: .' + fileExt + '. Only PNG, PDF, and JPG files are allowed.');
+            fileInfo.innerHTML = '';
             return false;
         }
         
         if (file.size > maxSizeBytes) {
+            alert(' File too large: ' + fileSizeMB.toFixed(2) + 'MB\n\nMaximum file size is ' + maxSizeMB + 'MB. Please compress your file and try again.');
             input.value = '';
-            showPaymentFileMessage('File too large: ' + fileSizeMB.toFixed(2) + 'MB. Maximum file size is 5MB.');
+            fileInfo.innerHTML = '';
             return false;
         }
         

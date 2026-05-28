@@ -6,6 +6,7 @@ if(!isset($_SESSION['role']) || $_SESSION['role'] != 'admin') {
 }
 require_once 'db_connection.php';
 require_once 'includes_functions.php';
+enforceMaintenanceMode($pdo);
 
 $success = '';
 $error = '';
@@ -90,7 +91,7 @@ if(isset($_POST['save_settings'])) {
     $settings_keys = [
         'school_name', 'school_year', 'school_address', 'school_phone', 'school_email',
         'gcash_number', 'gcash_name', 'bank_name', 'bank_account', 'bank_account_name',
-        'backup_auto_schedule', 'maintenance_mode'
+        'backup_auto_schedule'
     ];
     
     foreach($settings_keys as $key) {
@@ -98,10 +99,20 @@ if(isset($_POST['save_settings'])) {
             updateSetting($pdo, $key, $_POST[$key]);
         }
     }
+
+    if(isset($_POST['backup_settings'])) {
+        $maintenance_value = isset($_POST['maintenance_mode']) ? '1' : '0';
+        if (!updateSetting($pdo, 'maintenance_mode', $maintenance_value)) {
+            $error = "Maintenance mode could not be updated. Please check the system settings table.";
+            error_log("Maintenance mode update failed in system_settings.php");
+        }
+    }
     
-    $success = "Settings saved successfully!";
-    header("Location: system_settings.php?success=1");
-    exit();
+    if (!$error) {
+        $success = "Settings saved successfully!";
+        header("Location: system_settings.php?success=1");
+        exit();
+    }
 }
 
 // Handle tuition update
@@ -194,6 +205,8 @@ $stmt = $pdo->query("SELECT setting_key, setting_value FROM system_settings");
 while($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
     $settings[$row['setting_key']] = $row['setting_value'];
 }
+// Flag for maintenance mode toggle button
+$is_maintenance_mode = ($settings['maintenance_mode'] ?? '0') == '1';
 
 $defaults = [
     'school_name' => 'Daily Bread Learning Center Inc.',
@@ -290,6 +303,20 @@ $show_schedule_success = isset($_GET['schedule_success']);
         .schedule-input-group label { display: flex; align-items: center; gap: 6px; color: #34495e; font-size: 13px; white-space: nowrap; }
         
         .backup-info { background: #e8f4fd; padding: 15px; border-radius: 8px; margin: 15px 0; font-size: 13px; color: #2980b9; }
+        .settings-panel { border: 1px solid #e5e8ec; border-radius: 8px; padding: 20px; background: #fff; margin-bottom: 20px; }
+        .settings-panel h3 { margin-bottom: 10px; }
+        .maintenance-row { display: flex; justify-content: space-between; gap: 20px; align-items: center; padding: 16px; background: #f8fafc; border: 1px solid #e5e8ec; border-radius: 8px; flex-wrap: wrap; }
+        .maintenance-row strong { display: block; color: #2c3e50; margin-bottom: 4px; }
+        .maintenance-row span { color: #6c7a89; font-size: 13px; }
+        .switch { position: relative; display: inline-block; width: 58px; height: 32px; flex: 0 0 auto; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; inset: 0; background: #c8d0d8; transition: .2s; border-radius: 999px; }
+        .slider:before { position: absolute; content: ""; height: 24px; width: 24px; left: 4px; bottom: 4px; background: white; transition: .2s; border-radius: 50%; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+        .switch input:checked + .slider { background: #e67e22; }
+        .switch input:checked + .slider:before { transform: translateX(26px); }
+        .backup-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+        .btn-link { display: inline-block; background: #3498db; color: white; padding: 12px 18px; text-decoration: none; border-radius: 5px; font-weight: 700; }
+        .btn-link.secondary { background: #2c3e50; }
         
         @media (max-width: 768px) {
             .form-row { flex-direction: column; }
@@ -530,60 +557,48 @@ $show_schedule_success = isset($_GET['schedule_success']);
             <?php endforeach; ?>
         </div>
         
-        <!-- Backup & Restore Tab -->
+        <!-- Backup & Maintenance Tab -->
         <div id="main-backup" class="main-tab" style="display:none;">
-            <div class="section">
-                <h3>💾 Database Backup</h3>
-                
-                <?php
-                // Handle backup creation and show notification
-                if(isset($_POST['create_backup'])) {
-                    $backup_file = createBackup($pdo);
-                    if($backup_file) {
-                        $backup_path = realpath(dirname($backup_file));
-                        $backup_name = basename($backup_file);
-                        echo '<div class="success" style="background: #d4edda; border-left: 4px solid #28a745; margin-bottom: 20px;">';
-                        echo '✅ <strong>Backup created successfully!</strong><br>';
-                        echo '📁 <strong>Location:</strong> ' . $backup_path . '<br>';
-                        echo '📄 <strong>File:</strong> ' . $backup_name . '<br>';
-                        echo '💾 <strong>File size:</strong> ' . round(filesize($backup_file) / 1024, 2) . ' KB';
-                        echo '</div>';
-                    } else {
-                        echo '<div class="error" style="background: #f8d7da; border-left: 4px solid #dc3545; margin-bottom: 20px;">';
-                        echo '❌ <strong>Backup failed!</strong> Please check folder permissions.';
-                        echo '</div>';
-                    }
-                }
-                ?>
-                
-                <div class="form-row">
-                    <div class="form-group">
-                        <label>Auto Backup Schedule</label>
-                        <select name="backup_auto_schedule" id="backup_auto_schedule">
-                            <option value="daily" <?php echo ($settings['backup_auto_schedule'] ?? 'daily') == 'daily' ? 'selected' : ''; ?>>Daily</option>
-                            <option value="weekly" <?php echo ($settings['backup_auto_schedule'] ?? '') == 'weekly' ? 'selected' : ''; ?>>Weekly</option>
-                            <option value="monthly" <?php echo ($settings['backup_auto_schedule'] ?? '') == 'monthly' ? 'selected' : ''; ?>>Monthly</option>
-                        </select>
+            <form method="POST">
+                <input type="hidden" name="backup_settings" value="1">
+                <div class="settings-panel">
+                    <h3>Backup Settings</h3>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Auto Backup Schedule</label>
+                            <select name="backup_auto_schedule">
+                                <option value="daily" <?php echo $settings['backup_auto_schedule'] == 'daily' ? 'selected' : ''; ?>>Daily</option>
+                                <option value="weekly" <?php echo $settings['backup_auto_schedule'] == 'weekly' ? 'selected' : ''; ?>>Weekly</option>
+                                <option value="monthly" <?php echo $settings['backup_auto_schedule'] == 'monthly' ? 'selected' : ''; ?>>Monthly</option>
+                            </select>
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label>Maintenance Mode</label>
-                        <select name="maintenance_mode" id="maintenance_mode">
-                            <option value="0" <?php echo ($settings['maintenance_mode'] ?? '0') == '0' ? 'selected' : ''; ?>>Disabled</option>
-                            <option value="1" <?php echo ($settings['maintenance_mode'] ?? '0') == '1' ? 'selected' : ''; ?>>Enabled</option>
-                        </select>
+                    <div class="backup-info">
+                        Backup files are stored in <strong id="backupPath">backups/</strong>. Use the Backup Manager to create, download, restore, or delete database backup files.
+                    </div>
+                    <div class="backup-actions">
+                        <a href="backup_restore.php" class="btn-link">Open Backup Manager</a>
+                        <button type="submit" name="save_settings" class="btn-save">Save Backup Settings</button>
                     </div>
                 </div>
-                
-                <div class="backup-info">
-                    <strong>📁 Backup Location:</strong> <span id="backupPath">C:/xampp/htdocs/enroll/backups/</span><br>
-                    <strong>💡 Tip:</strong> Backups are stored in the 'backups' folder. You can download them via FTP or File Manager.
+
+                <div class="settings-panel">
+                    <h3>Maintenance Mode</h3>
+                    <div class="maintenance-row">
+                        <div>
+                            <strong><?php echo $is_maintenance_mode ? 'Maintenance mode is ON' : 'Maintenance mode is OFF'; ?></strong>
+                            <span>When enabled, staff accounts can use the system. Public enrollment, tuition, student list, and refund pages show a maintenance notice.</span>
+                        </div>
+                        <label class="switch" title="Toggle maintenance mode">
+                            <input type="checkbox" name="maintenance_mode" value="1" <?php echo $is_maintenance_mode ? 'checked' : ''; ?>>
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                    <div style="margin-top: 15px;">
+                        <button type="submit" name="save_settings" class="btn-save">Save Maintenance Mode</button>
+                    </div>
                 </div>
-                
-                <form method="POST" id="backupForm" style="margin-top: 20px;">
-                    <button type="submit" name="create_backup" class="btn-backup" style="background: #27ae60; border: none; padding: 12px 25px; border-radius: 5px; cursor: pointer; font-size: 16px; font-weight: bold; color: white; margin-right: 10px;">📥 Create Backup</button>
-                    <button type="submit" name="save_settings" class="btn-save" style="background: #3498db; border: none; padding: 12px 25px; border-radius: 5px; cursor: pointer; font-size: 16px; font-weight: bold; color: white;">💾 Save Settings</button>
-                </form>
-            </div>
+            </form>
         </div>
     </div>
     

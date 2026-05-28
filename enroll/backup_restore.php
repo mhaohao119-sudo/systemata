@@ -5,6 +5,8 @@ if(!isset($_SESSION['role']) || $_SESSION['role'] != 'admin') {
     exit();
 }
 require_once 'db_connection.php';
+require_once 'includes_functions.php';
+enforceMaintenanceMode($pdo);
 
 $success = '';
 $error = '';
@@ -18,45 +20,9 @@ if (!is_dir($backup_dir)) {
 
 // Create backup
 if(isset($_POST['create_backup'])) {
-    $filename = $backup_dir . 'backup_' . date('Y-m-d_H-i-s') . '.sql';
-    
     try {
-        // Get all tables
-        $tables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
-        
-        $output = "-- Daily Bread Learning Center Database Backup\n";
-        $output .= "-- Date: " . date('Y-m-d H:i:s') . "\n";
-        $output .= "-- Database: schoolenrollmentdb\n\n";
-        $output .= "SET FOREIGN_KEY_CHECKS=0;\n\n";
-        
-        foreach ($tables as $table) {
-            // Get create table syntax
-            $create = $pdo->query("SHOW CREATE TABLE $table")->fetch(PDO::FETCH_ASSOC);
-            $output .= "DROP TABLE IF EXISTS `$table`;\n";
-            $output .= $create['Create Table'] . ";\n\n";
-            
-            // Get data
-            $rows = $pdo->query("SELECT * FROM $table")->fetchAll(PDO::FETCH_ASSOC);
-            if (count($rows) > 0) {
-                foreach ($rows as $row) {
-                    $values = array_map(function($value) use ($pdo) {
-                        if ($value === null) return 'NULL';
-                        return $pdo->quote($value);
-                    }, array_values($row));
-                    $output .= "INSERT INTO `$table` VALUES (" . implode(', ', $values) . ");\n";
-                }
-                $output .= "\n";
-            }
-        }
-        
-        $output .= "SET FOREIGN_KEY_CHECKS=1;\n";
-        
-        // Write to file
-        if (file_put_contents($filename, $output)) {
-            $success = "Backup created successfully: " . basename($filename);
-        } else {
-            $error = "Failed to write backup file. Check folder permissions.";
-        }
+        $filename = createBackup($pdo, $backup_dir);
+        $success = "Backup created successfully: " . basename($filename);
     } catch(Exception $e) {
         $error = "Backup failed: " . $e->getMessage();
     }
@@ -85,7 +51,8 @@ if (is_dir($backup_dir) && is_readable($backup_dir)) {
 
 // Download backup
 if(isset($_GET['download'])) {
-    $file = $backup_dir . $_GET['download'];
+    $requested = basename($_GET['download']);
+    $file = $backup_dir . $requested;
     if(file_exists($file) && is_readable($file)) {
         header('Content-Type: application/octet-stream');
         header('Content-Disposition: attachment; filename="' . basename($file) . '"');
@@ -99,10 +66,11 @@ if(isset($_GET['download'])) {
 
 // Delete backup
 if(isset($_GET['delete'])) {
-    $file = $backup_dir . $_GET['delete'];
+    $requested = basename($_GET['delete']);
+    $file = $backup_dir . $requested;
     if(file_exists($file)) {
         if(unlink($file)) {
-            $success = "Backup deleted: " . $_GET['delete'];
+            $success = "Backup deleted: " . $requested;
         } else {
             $error = "Failed to delete backup file.";
         }
@@ -113,7 +81,7 @@ if(isset($_GET['delete'])) {
 
 // Restore backup
 if(isset($_POST['restore_backup'])) {
-    $backup_file = $_POST['backup_file'];
+    $backup_file = basename($_POST['backup_file']);
     $file_path = $backup_dir . $backup_file;
     
     if(file_exists($file_path) && is_readable($file_path)) {
@@ -164,6 +132,7 @@ function formatFileSize($bytes) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Backup & Restore - Admin</title>
     <link rel="icon" type="image/png" href="images/logo.png">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: 'Segoe UI', sans-serif; background: #f4f4f4; padding: 20px; }
@@ -246,11 +215,11 @@ function formatFileSize($bytes) {
                                 <td><?php echo date('Y-m-d H:i:s', $file['modified']); ?></td>
                                 <td>
                                     <a href="?download=<?php echo urlencode($file['name']); ?>" class="btn-download">Download</a>
-                                    <form method="POST" style="display: inline-block;" onsubmit="return confirm('WARNING: Restoring will replace ALL current data. Continue?');">
+                                    <form method="POST" class="confirm-restore" style="display: inline-block;">
                                         <input type="hidden" name="backup_file" value="<?php echo htmlspecialchars($file['name']); ?>">
                                         <button type="submit" name="restore_backup" class="btn-restore">Restore</button>
                                     </form>
-                                    <a href="?delete=<?php echo urlencode($file['name']); ?>" class="btn-delete" onclick="return confirm('Delete this backup file?');">Delete</a>
+                                    <a href="?delete=<?php echo urlencode($file['name']); ?>" class="btn-delete confirm-delete-backup">Delete</a>
                                 </td>
                             </tr>
                             <?php endforeach; ?>
@@ -279,6 +248,39 @@ function formatFileSize($bytes) {
         <p>© Daily Bread Learning Center Inc. — Database Backup & Restore System</p>
     </div>
 </div>
+<script>
+document.querySelectorAll('.confirm-restore').forEach(function(form) {
+    form.addEventListener('submit', function(event) {
+        event.preventDefault();
+        Swal.fire({
+            title: 'Restore this backup?',
+            text: 'Restoring will replace all current database data.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#f39c12',
+            confirmButtonText: 'Restore'
+        }).then(function(result) {
+            if (result.isConfirmed) form.submit();
+        });
+    });
+});
+
+document.querySelectorAll('.confirm-delete-backup').forEach(function(link) {
+    link.addEventListener('click', function(event) {
+        event.preventDefault();
+        const href = this.href;
+        Swal.fire({
+            title: 'Delete backup file?',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#e74c3c',
+            confirmButtonText: 'Delete'
+        }).then(function(result) {
+            if (result.isConfirmed) window.location.href = href;
+        });
+    });
+});
+</script>
     <script src="input_restrictions.js"></script>
 </body>
 </html>

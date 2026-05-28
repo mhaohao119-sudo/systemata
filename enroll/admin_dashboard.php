@@ -6,21 +6,8 @@ if(!isset($_SESSION['role']) || $_SESSION['role'] != 'admin') {
 }
 require_once 'db_connection.php';
 require_once 'includes_functions.php';
-
-// Handle manual maintenance mode toggle via GET parameters
-if(isset($_GET['action']) && $_GET['action'] == 'set_maintenance' && isset($_GET['value'])) {
-    $value = intval($_GET['value']);
-    if($value === 0 || $value === 1) {
-        updateSetting($pdo, 'maintenance_mode', $value);
-        // Redirect back to same page to clear GET parameters
-        header("Location: admin_dashboard.php");
-        exit();
-    }
-}
-
-// Get maintenance mode setting
-$maintenance_mode = getSetting($pdo, 'maintenance_mode');
-$is_maintenance_mode = ($maintenance_mode == '1');
+enforceMaintenanceMode($pdo);
+ensureStudentIdColumn($pdo);
 
 // Get filter parameters
 $search = isset($_GET['search']) ? $_GET['search'] : '';
@@ -38,9 +25,9 @@ $sql = "SELECT e.*,
         WHERE 1=1";
 
 if(!empty($search)) {
-    $sql .= " AND (e.first_name LIKE ? OR e.last_name LIKE ? OR CONCAT(e.first_name, ' ', e.last_name) LIKE ? OR CONCAT(e.last_name, ', ', e.first_name) LIKE ? OR e.enrollee_id LIKE ? OR e.email LIKE ?)";
+    $sql .= " AND (e.first_name LIKE ? OR e.last_name LIKE ? OR CONCAT(e.first_name, ' ', e.last_name) LIKE ? OR CONCAT(e.last_name, ', ', e.first_name) LIKE ? OR e.enrollee_id LIKE ? OR e.student_id LIKE ? OR e.email LIKE ?)";
     $search_param = '%' . $search . '%';
-    array_push($params, $search_param, $search_param, $search_param, $search_param, $search_param, $search_param);
+    array_push($params, $search_param, $search_param, $search_param, $search_param, $search_param, $search_param, $search_param);
 }
 if(!empty($program_filter)) {
     $sql .= " AND e.program_level = ?";
@@ -61,7 +48,7 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $enrollees = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-$stmt = $pdo->query("SELECT enrollee_id, first_name, last_name, email, program_level FROM enrollees WHERE is_archived = 0 OR is_archived IS NULL ORDER BY last_name ASC, first_name ASC");
+$stmt = $pdo->query("SELECT enrollee_id, student_id, first_name, last_name, email, program_level FROM enrollees WHERE is_archived = 0 OR is_archived IS NULL ORDER BY last_name ASC, first_name ASC");
 $student_suggestions = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Statistics
@@ -156,10 +143,8 @@ $fully_paid = $pdo->query("SELECT COUNT(*) FROM enrollees WHERE payment_status =
         <a href="backup_restore.php" style="background: #e67e22; color: white; padding: 8px 15px; text-decoration: none; border-radius: 5px; margin-right: 10px; display: inline-block;">💾 Backup</a>
         <a href="manage_users.php" style="background: #3498db; color: white; padding: 8px 15px; text-decoration: none; border-radius: 5px; margin-right: 10px; display: inline-block;">👥 Manage Users</a>
         <a href="transaction_log.php" style="background: #1abc9c; color: white; padding: 8px 15px; text-decoration: none; border-radius: 5px; margin-right: 10px; display: inline-block;">📋 Transaction Log</a>
-        <?php if($is_maintenance_mode): ?>
-    <span class="view-only-badge">VIEW ONLY MODE</span>
-<?php endif; ?>
-        <a href="logout.php" class="logout-btn">Logout</a>
+        <a href="reports.php" style="background: #8e44ad; color: white; padding: 8px 15px; text-decoration: none; border-radius: 5px; margin-right: 10px; display: inline-block;">Reports</a>
+        <a href="welcome.php#portals" class="logout-btn">Logout</a>
     </div>
 </div>
 
@@ -245,7 +230,7 @@ $fully_paid = $pdo->query("SELECT COUNT(*) FROM enrollees WHERE payment_status =
                     $net_paid_class = $net_paid <= 0 ? 'net-paid-zero' : ($net_paid >= $e['payment_amount'] ? 'net-paid-positive' : '');
                 ?>
                 <tr>
-                    <td><?php echo $e['enrollee_id']; ?></td>
+                    <td><?php echo htmlspecialchars(getStudentDisplayId($e)); ?></td>
                     <td><?php echo htmlspecialchars($e['last_name'] . ', ' . $e['first_name']); ?></td>
                     <td><?php echo $e['program_level']; ?></td>
                     <td><span class="badge <?php echo $e['enrollment_status'] == 'Enrolled' ? 'enrolled' : 'pending-enrollment'; ?>"><?php echo $e['enrollment_status']; ?></span></td>
@@ -269,7 +254,7 @@ $fully_paid = $pdo->query("SELECT COUNT(*) FROM enrollees WHERE payment_status =
 </div>
 
 <div class="footer">
-    <p>Daily Bread Learning Center Inc. — Admin Dashboard | View Only Mode | All changes are tracked in Audit Log</p>
+    <p>Daily Bread Learning Center Inc. — Admin Dashboard | All changes are tracked in Audit Log</p>
 </div>
 <script>
 const studentSuggestions = <?php echo json_encode($student_suggestions); ?>;
@@ -304,6 +289,7 @@ function showStudentSuggestions() {
         return fullName.includes(inputValue) ||
             reverseName.includes(inputValue) ||
             String(student.enrollee_id).includes(inputValue) ||
+            String(student.student_id || '').toLowerCase().includes(inputValue.toLowerCase()) ||
             String(student.email).toLowerCase().includes(inputValue) ||
             String(student.program_level).toLowerCase().includes(inputValue);
     }).slice(0, 10);
@@ -313,7 +299,7 @@ function showStudentSuggestions() {
         matches.forEach(function(match) {
             const div = document.createElement('div');
             div.innerHTML = `<strong>${escapeHtml(match.first_name)} ${escapeHtml(match.last_name)}</strong><br>
-                <small>ID: ${escapeHtml(match.enrollee_id)} | ${escapeHtml(match.program_level)} | ${escapeHtml(match.email)}</small>`;
+                <small>ID: ${escapeHtml(match.student_id || String(match.enrollee_id).padStart(6, '0'))} | ${escapeHtml(match.program_level)} | ${escapeHtml(match.email)}</small>`;
             div.addEventListener('click', function() {
                 searchInput.value = `${match.first_name} ${match.last_name}`;
                 suggestionsList.style.display = 'none';

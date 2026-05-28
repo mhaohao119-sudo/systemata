@@ -5,6 +5,9 @@ if(!isset($_SESSION['role']) || $_SESSION['role'] != 'registrar') {
     exit();
 }
 require_once 'db_connection.php';
+require_once 'includes_functions.php';
+enforceMaintenanceMode($pdo);
+ensureStudentIdColumn($pdo);
 
 // Fetch all enrollees (active only, not archived)
 $stmt = $pdo->query("
@@ -89,7 +92,9 @@ $success = isset($_GET['success']) ? $_GET['success'] : '';
     <div>
         <a href="archive_students.php" class="btn-archive">📦 Manage Archive</a>
         <a href="refund_approval.php" class="btn-refund">💰 Refund Approvals</a>
-        <a href="logout.php" class="logout-btn" style="margin-left: 10px;">Logout</a>
+        <a href="view_enrollees.php" class="btn-view" style="margin-left:10px;">Enrolled Students</a>
+        <a href="reports.php" class="btn-view" style="margin-left:10px; background:#8e44ad;">Reports</a>
+        <a href="welcome.php#portals" class="logout-btn" style="margin-left: 10px;">Logout</a>
     </div>
 </div>
 
@@ -117,7 +122,7 @@ $success = isset($_GET['success']) ? $_GET['success'] : '';
         <tbody>
             <?php foreach($enrollees as $e): ?>
             <tr>
-                <td><?php echo $e['enrollee_id']; ?></td>
+                <td><?php echo htmlspecialchars(getStudentDisplayId($e)); ?></td>
                 <td><?php echo htmlspecialchars($e['first_name'] . ' ' . $e['last_name']); ?></td>
                 <td><?php echo $e['program_level']; ?></td>
                 <td>

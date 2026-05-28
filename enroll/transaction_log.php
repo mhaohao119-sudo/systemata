@@ -5,6 +5,38 @@ if(!isset($_SESSION['role']) || $_SESSION['role'] != 'admin') {
     exit();
 }
 require_once 'db_connection.php';
+require_once 'includes_functions.php';
+enforceMaintenanceMode($pdo);
+ensureStudentIdColumn($pdo);
+
+if(isset($_GET['download_report'])) {
+    $stmt = $pdo->query("
+        SELECT pt.*, e.first_name, e.last_name, e.enrollee_id, e.student_id
+        FROM payment_transactions pt
+        JOIN enrollees e ON pt.enrollee_id = e.enrollee_id
+        ORDER BY pt.created_at DESC
+    ");
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="audit_payment_report_' . date('Y-m-d_H-i-s') . '.csv"');
+    $output = fopen('php://output', 'w');
+    fputcsv($output, ['Date', 'Student ID', 'Student Name', 'Amount', 'Payment Type', 'Reference', 'Verified', 'Processed By']);
+    foreach($rows as $row) {
+        fputcsv($output, [
+            $row['created_at'],
+            getStudentDisplayId($row),
+            $row['first_name'] . ' ' . $row['last_name'],
+            $row['payment_amount'],
+            $row['payment_type'],
+            $row['payment_reference'] ?? '',
+            !empty($row['payment_verified']) ? 'Verified' : 'Pending',
+            $row['processed_by'] ?: ''
+        ]);
+    }
+    fclose($output);
+    exit();
+}
 
 // Verify payment transaction
 if(isset($_POST['verify_payment'])) {
@@ -16,7 +48,7 @@ if(isset($_POST['verify_payment'])) {
 
 // Fetch all payment transactions
 $stmt = $pdo->query("
-    SELECT pt.*, e.first_name, e.last_name, e.enrollee_id
+    SELECT pt.*, e.first_name, e.last_name, e.enrollee_id, e.student_id
     FROM payment_transactions pt
     JOIN enrollees e ON pt.enrollee_id = e.enrollee_id
     ORDER BY pt.created_at DESC
@@ -37,6 +69,7 @@ $transactions = $stmt->fetchAll(PDO::FETCH_ASSOC);
         .container { max-width: 1400px; margin: 0 auto; background: white; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); overflow: hidden; }
         .header { background: #2c3e50; color: white; padding: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; }
         .back-btn { background: #3498db; color: white; padding: 8px 15px; text-decoration: none; border-radius: 5px; }
+        .report-btn { background: #27ae60; color: white; padding: 8px 15px; text-decoration: none; border-radius: 5px; display: inline-block; }
         
         .content { padding: 20px; }
         .success { background: #d4edda; color: #155724; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
@@ -112,6 +145,7 @@ $transactions = $stmt->fetchAll(PDO::FETCH_ASSOC);
 <body>
 <div class="container">
     <div class="header">
+        <a href="transaction_log.php?download_report=1" class="report-btn">Download Audit Report</a>
         <h2>📋 Payment Transaction Log</h2>
         <a href="admin_dashboard.php" class="back-btn">← Back to Dashboard</a>
     </div>
@@ -140,7 +174,7 @@ $transactions = $stmt->fetchAll(PDO::FETCH_ASSOC);
                     <?php foreach($transactions as $t): ?>
                     <tr>
                         <td><?php echo date('Y-m-d H:i:s', strtotime($t['created_at'])); ?></td>
-                        <td><?php echo $t['enrollee_id']; ?></td>
+                        <td><?php echo htmlspecialchars(getStudentDisplayId($t)); ?></td>
                         <td><?php echo $t['first_name'] . ' ' . $t['last_name']; ?></td>
                         <td>₱<?php echo number_format($t['payment_amount'], 2); ?></td>
                         <td><?php echo $t['payment_reference'] ?? '-'; ?></td>

@@ -2,6 +2,7 @@
 session_start();
 require_once 'db_connection.php';
 require_once 'includes_functions.php';
+enforceMaintenanceMode($pdo);
 
 if(!isset($_SESSION['user_type']) && !isset($_SESSION['role'])) {
     header("Location: login.php");
@@ -181,7 +182,7 @@ $is_kinder2 = ($student['program_level'] == 'KINDERGARTEN 2');
     </div>
     
     <div id="tab-info" class="tab-content active">
-        <div class="info-row"><div class="label">Student ID:</div><div class="value"><?php echo $student['enrollee_id']; ?></div></div>
+        <div class="info-row"><div class="label">Student ID:</div><div class="value"><?php echo htmlspecialchars(getStudentDisplayId($student)); ?></div></div>
         <div class="info-row"><div class="label">Student Type:</div><div class="value"><?php echo $student['student_type']; ?></div></div>
         <div class="info-row"><div class="label">Full Name:</div><div class="value"><?php echo htmlspecialchars($student['first_name'] . ' ' . $student['middle_name'] . ' ' . $student['last_name']); ?></div></div>
         <div class="info-row"><div class="label">Nickname:</div><div class="value"><?php echo htmlspecialchars($student['nickname']); ?></div></div>
